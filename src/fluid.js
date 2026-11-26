@@ -12,7 +12,7 @@ export const VMAX = 1600;
 const RB_W = 128, RB_H = 80;
 const VEL_DAMP = 0.55;     // per second
 const DYE_DAMP = 0.36;     // per second, for the thinnest ink
-const DYE_DENSE = 1.25;    // extra fade per second per unit of ink
+const DYE_DENSE = 0.9;     // extra fade per second per unit of ink
 const VORTICITY = 16;
 const DYE_THIN = 0.55;     // how strongly ink thins inside a blast
 const MAX_VEL = 4096, MAX_DYE = 4096, MAX_SRC = 1024;
@@ -126,7 +126,8 @@ void main(){
     float ring = g * d * 2.33;
     o = vec4(vA.xy * g + vec2(-dir.y, dir.x) * vA.z * ring, 0.0, 0.0);
   } else if (uMode == 1) {
-    o = vec4(vA.rgb * g, 0.0);
+    // alpha is how much of the ink already there gets covered
+    o = vec4(vA.rgb * g, min(1.0, max(vA.r, max(vA.g, vA.b)) * g));
   } else {
     o = vec4(vA.x * g, 0.0, 0.0, 0.0);
   }
@@ -312,7 +313,8 @@ export class Fluid {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.splatBuf);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, queue, 0, n * 7);
     gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE);
+    // forces add up; ink layers, so two colours never sum towards white
+    if (mode === 1) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); else gl.blendFunc(gl.ONE, gl.ONE);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
     gl.disable(gl.BLEND);
     gl.bindVertexArray(this.vao);

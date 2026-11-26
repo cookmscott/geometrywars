@@ -44,7 +44,7 @@ function start() {
   let qName = qualityName();
   const fluid = new Fluid(gl, QUALITY[qName]);
   const renderer = new Renderer(gl, fluid, QUALITY[qName]);
-  const L = renderer.lines;
+  const L = renderer.lines, S = renderer.shades;
   const input = new Input(canvas);
   const audio = new AudioEngine();
   const hud = new Hud();
@@ -166,7 +166,7 @@ function start() {
         ['PAUSE', 'Esc or P'],
       ],
       items: [{ label: 'BACK', action: back }],
-      foot: 'Green droplets raise your multiplier. Dash is brief invulnerability. A nova clears the screen around you.',
+      foot: 'Anything cyan-white is yours to grab: droplets raise your multiplier. Dash is brief invulnerability. A nova clears the screen around you.',
     });
   }
 
@@ -259,7 +259,7 @@ function start() {
       const vx = ARENA_W * 0.4 * Math.cos(a) * fa, vy = ARENA_H * 0.38 * Math.cos(b) * fb;
       const c = PALETTE[(i * 2 + Math.floor(t / 7)) % PALETTE.length];
       fluid.addVel(x, y, 46, vx * 7 * dt, vy * 7 * dt);
-      fluid.addDye(x, y, 20, c[0] * 2.6 * dt, c[1] * 2.6 * dt, c[2] * 2.6 * dt);
+      fluid.addDye(x, y, 22, c[0] * 7 * dt, c[1] * 7 * dt, c[2] * 7 * dt);
       stir[i].x = x; stir[i].y = y; stir[i].c = c;
     }
     burstT -= dt;
@@ -280,6 +280,7 @@ function start() {
     drawMesh(L, MESH.dodeca, cx, cy, 170, -t * 0.2, t * 0.13, -t * 0.09, 0.42, 0.1, 0.34, 4.5);
     for (let i = 0; i < 3; i++) {
       const s = stir[i], c = s.c || PALETTE[0];
+      S.glow(s.x, s.y, 70, 0.85, 0.85, 0.85);
       drawMesh(L, STIR_MESH[i], s.x, s.y, 24, t * 1.3 + i, t * 0.9, t * 0.4, c[0] * 1.4, c[1] * 1.4, c[2] * 1.4, 4.5);
       L.glow(s.x, s.y, 60, c[0] * 0.3, c[1] * 0.3, c[2] * 0.3);
     }
@@ -292,6 +293,10 @@ function start() {
 
   function frame(now) {
     requestAnimationFrame(frame);
+    tick(now);
+  }
+
+  function tick(now) {
     const rdt = clamp((now - last) / 1000, 0.001, 0.05);
     last = now;
     time += rdt;
@@ -299,6 +304,7 @@ function start() {
     input.update();
     audio.tick();
     L.clear();
+    S.clear();
 
     if (input.device !== device) {
       device = input.device;
@@ -334,7 +340,7 @@ function start() {
       }
       const target = PALETTE[(game.wave - 1) % PALETTE.length];
       for (let i = 0; i < 3; i++) wall[i] += (target[i] - wall[i]) * Math.min(1, rdt * 2);
-      game.draw(L);
+      game.draw(L, S);
       drawArena(L, game.t, wall);
       renderer.flash = game.flash;
       cx = game.cam.x + game.shakeX; cy = game.cam.y + game.shakeY;
@@ -355,6 +361,10 @@ function start() {
       game, fluid, renderer, input, audio, menu, store,
       get state() { return state; },
       startGame, pause, resume,
+      // run n frames by hand, for when the page is hidden and rAF is throttled
+      step(n = 1) {
+        for (let i = 0; i < n; i++) { window.bot?.think?.(); tick(last + 1000 / 60); }
+      },
     };
   }
 }

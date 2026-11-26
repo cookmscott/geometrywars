@@ -3,24 +3,26 @@
 import { TAU, rand } from './config.js';
 import { MESH, drawMesh } from './shapes.js';
 
+// Hues are spread round the wheel but skip cyan: cyan and white belong to
+// the player and to things the player wants (droplets, power-ups).
 export const TYPES = {
   // light fodder that wanders and gets thrown around by every current
-  drifter: { mesh: 'tetra', r: 13, scale: 17, hp: 1, score: 25, cost: 1, fluidK: 1.25, color: [0.15, 1.0, 0.75], drops: 1, sparks: 9, blast: 240, spawn: 0.6, size: 0.2 },
+  drifter: { mesh: 'tetra', r: 13, scale: 17, hp: 1, score: 25, cost: 1, fluidK: 1.25, color: [0.25, 1.0, 0.35], drops: 1, sparks: 9, blast: 240, spawn: 0.6, size: 0.2 },
   // homes straight in
-  seeker: { mesh: 'octa', r: 14, scale: 17, hp: 1, score: 50, cost: 1.5, fluidK: 0.8, color: [1.0, 0.2, 0.75], drops: 1, sparks: 11, blast: 280, spawn: 0.6, size: 0.25 },
+  seeker: { mesh: 'octa', r: 14, scale: 17, hp: 1, score: 50, cost: 1.5, fluidK: 0.8, color: [1.0, 0.2, 0.8], drops: 1, sparks: 11, blast: 280, spawn: 0.6, size: 0.25 },
   // closes in on a sine path
-  weaver: { mesh: 'anti', r: 14, scale: 17, hp: 1, score: 75, cost: 2, fluidK: 0.7, color: [1.0, 0.82, 0.15], drops: 1, sparks: 11, blast: 280, spawn: 0.6, size: 0.25 },
+  weaver: { mesh: 'anti', r: 14, scale: 17, hp: 1, score: 75, cost: 2, fluidK: 0.7, color: [1.0, 0.85, 0.1], drops: 1, sparks: 11, blast: 280, spawn: 0.6, size: 0.25 },
   // sidesteps incoming shots
-  skimmer: { mesh: 'bipyr', r: 13, scale: 19, hp: 1, score: 100, cost: 2.5, fluidK: 0.85, color: [0.55, 1.0, 0.2], drops: 2, sparks: 12, blast: 280, spawn: 0.6, size: 0.25 },
+  skimmer: { mesh: 'bipyr', r: 13, scale: 19, hp: 1, score: 100, cost: 2.5, fluidK: 0.85, color: [0.7, 1.0, 0.1], drops: 2, sparks: 12, blast: 280, spawn: 0.6, size: 0.25 },
   // tough, bursts into shards
-  splitter: { mesh: 'cube', r: 19, scale: 20, hp: 3, score: 100, cost: 3, fluidK: 0.55, color: [1.0, 0.48, 0.12], drops: 2, sparks: 16, blast: 340, spawn: 0.7, size: 0.4 },
-  shard: { mesh: 'tetra', r: 9, scale: 10, hp: 1, score: 40, cost: 0.7, fluidK: 1.1, color: [1.0, 0.66, 0.3], drops: 1, sparks: 6, blast: 180, spawn: 0.25, size: 0.12 },
+  splitter: { mesh: 'cube', r: 19, scale: 20, hp: 3, score: 100, cost: 3, fluidK: 0.55, color: [1.0, 0.45, 0.08], drops: 2, sparks: 16, blast: 340, spawn: 0.7, size: 0.4 },
+  shard: { mesh: 'tetra', r: 9, scale: 10, hp: 1, score: 40, cost: 0.7, fluidK: 1.1, color: [1.0, 0.6, 0.25], drops: 1, sparks: 6, blast: 180, spawn: 0.25, size: 0.12 },
   // stalks, aims, then charges through, dragging a jet behind it
-  lancer: { mesh: 'spike', r: 14, scale: 23, hp: 2, score: 150, cost: 3, fluidK: 0.35, color: [1.0, 0.18, 0.22], drops: 2, sparks: 14, blast: 320, spawn: 0.7, size: 0.35 },
+  lancer: { mesh: 'spike', r: 14, scale: 23, hp: 2, score: 150, cost: 3, fluidK: 0.35, color: [1.0, 0.12, 0.2], drops: 2, sparks: 14, blast: 320, spawn: 0.7, size: 0.35 },
   // keeps its distance and thumps the fluid with pressure pulses
-  pulsar: { mesh: 'stella', r: 20, scale: 25, hp: 5, score: 300, cost: 5, fluidK: 0.4, color: [1.0, 0.9, 0.55], drops: 4, sparks: 24, blast: 460, spawn: 0.9, size: 0.6, popup: true },
+  pulsar: { mesh: 'stella', r: 20, scale: 25, hp: 5, score: 300, cost: 5, fluidK: 0.4, color: [0.35, 0.45, 1.0], drops: 4, sparks: 24, blast: 460, spawn: 0.9, size: 0.6, popup: true },
   // a slow heavy whirlpool that drags everything into orbit
-  maelstrom: { mesh: 'icosa', r: 30, scale: 36, hp: 14, score: 500, cost: 8, fluidK: 0.12, color: [0.62, 0.34, 1.0], drops: 7, sparks: 44, blast: 760, spawn: 1.1, size: 1, popup: true },
+  maelstrom: { mesh: 'icosa', r: 30, scale: 36, hp: 14, score: 500, cost: 8, fluidK: 0.12, color: [0.7, 0.3, 1.0], drops: 7, sparks: 44, blast: 760, spawn: 1.1, size: 1, popup: true },
 };
 
 let nextId = 1;
@@ -166,7 +168,7 @@ export function drawEnemy(L, e, t) {
     const f = Math.min(1, e.hit / 0.1);
     r += (1.7 - r) * f; g += (1.7 - g) * f; b += (1.7 - b) * f;
   }
-  const bright = (0.3 + 0.7 * k) * 1.35;
+  const bright = (0.3 + 0.7 * k) * 1.2;
   let s = d.scale * (0.15 + 0.85 * k * k);
   const mesh = MESH[d.mesh];
 

@@ -55,16 +55,25 @@ void main(){
 
 const LINE_FS = HDR + `
 in vec2 vP; flat in float vLen; flat in float vW; flat in float vSoft; flat in vec3 vCol;
+uniform float uShade;
 out vec4 o;
 void main(){
   float dx = max(max(-vP.x, vP.x - vLen), 0.0);
   float d = length(vec2(dx, vP.y)) / vW;
+  if (uShade > 0.5) {
+    // shade pass: how much of what is underneath to remove
+    o = vec4(vCol * (1.0 - smoothstep(0.0, 1.0, d)), 1.0);
+    return;
+  }
   float halo = max(1.0 - d, 0.0);
   halo = halo * halo * halo;
-  float core = smoothstep(0.26, 0.1, d) * (1.0 - vSoft);
+  float core = (1.0 - smoothstep(0.1, 0.26, d)) * (1.0 - vSoft);
   float peak = max(vCol.r, max(vCol.g, vCol.b));
-  vec3 col = vCol * (halo * mix(0.42, 0.55, vSoft) + core * 1.05) + vec3(core * peak * 0.14);
-  o = vec4(col, 1.0);
+  // the core is lifted part of the way to white so deep blue or red still
+  // reads as a bright line, but stays under the point where the tonemapper
+  // would bleach it: the hue has to survive in the line itself
+  vec3 hot = mix(vCol, vec3(peak), 0.24);
+  o = vec4(vCol * halo * mix(0.55, 0.55, vSoft) + hot * core * 0.92, 1.0);
 }`;
 
 const INK_FS = HDR + `
@@ -93,10 +102,11 @@ void main(){
     float spec = pow(max(dot(n, normalize(L + vec3(0.0, 0.0, 1.0))), 0.0), 36.0);
     float l0 = lum(d);
     float m = max(d.r, max(d.g, d.b));
-    d = max(mix(vec3(dot(d, vec3(0.333))), d, 1.45), 0.0);   // push mixed ink back towards a hue
-    m = max(d.r, max(d.g, d.b));
-    d *= 0.82 * (1.0 - exp(-m * 1.5)) / max(m, 1e-4);        // and cap its brightness below the geometry's
-    vec3 ink = d * (0.42 + 0.8 * diff) + vec3(0.85, 0.93, 1.0) * spec * smoothstep(0.03, 0.6, l0) * 0.5;
+    vec3 hue = pow(d / max(m, 1e-4), vec3(1.7));               // drop the weaker channels: a purer hue
+    float y = dot(hue, vec3(0.2126, 0.7152, 0.0722));
+    hue *= min(mix(1.0, 0.4 / max(y, 0.08), 0.55), 1.7);       // yellow and green down, blue and red up
+    vec3 body = hue * (1.0 - exp(-m * 2.3)) * 0.44;             // ink owns the mid-values, geometry the highlights
+    vec3 ink = body * (0.5 + 0.75 * diff) + vec3(0.85, 0.93, 1.0) * spec * smoothstep(0.03, 0.6, l0) * 0.2;
     float sp = length(texture(uVel, fuv).xy);
     vec3 base = vec3(0.004, 0.006, 0.013) + vec3(0.01, 0.028, 0.07) * smoothstep(30.0, 650.0, sp);
     col = base + ink + uWallCol * exp(-edge / 16.0) * 0.12;
@@ -135,13 +145,18 @@ void main(){ o = vec4(vCol, 1.0); }`;
 
 const DOWN_FS = HDR + `
 in vec2 vUv; out vec4 o;
-uniform sampler2D uTex; uniform vec2 uTexel;
+uniform sampler2D uTex; uniform vec2 uTexel; uniform vec2 uKnee;
+vec3 tap(vec2 uv){
+  vec3 c = texture(uTex, uv).rgb;
+  if (uKnee.y > 0.0) c *= smoothstep(uKnee.x, uKnee.y, max(c.r, max(c.g, c.b)));
+  return c;
+}
 void main(){
-  vec3 c = texture(uTex, vUv).rgb * 4.0;
-  c += texture(uTex, vUv + uTexel).rgb;
-  c += texture(uTex, vUv - uTexel).rgb;
-  c += texture(uTex, vUv + vec2(uTexel.x, -uTexel.y)).rgb;
-  c += texture(uTex, vUv - vec2(uTexel.x, -uTexel.y)).rgb;
+  vec3 c = tap(vUv) * 4.0;
+  c += tap(vUv + uTexel);
+  c += tap(vUv - uTexel);
+  c += tap(vUv + vec2(uTexel.x, -uTexel.y));
+  c += tap(vUv - vec2(uTexel.x, -uTexel.y));
   o = vec4(c / 8.0, 1.0);
 }`;
 
@@ -187,6 +202,7 @@ export class Renderer {
     this.fluid = fluid;
     this.q = q;
     this.lines = new LineBatch();
+    this.shades = new LineBatch(4096);    // soft dark pools under things that must read
     this.prog = {
       line: compile(gl, LINE_VS, LINE_FS),
       ink: compile(gl, FS_VS, INK_FS),
@@ -276,30 +292,40 @@ export class Renderer {
     gl.uniform2f(p.u.uCamScale, sx, sy);
     gl.drawArrays(gl.LINES, 0, fluid.moteCount * 2);
 
-    const L = this.lines;
+    const L = this.lines, S = this.shades;
+    p = P.line;
+    gl.useProgram(p.p);
+    gl.uniform2f(p.u.uCamPos, cam.x, cam.y);
+    gl.uniform2f(p.u.uCamScale, sx, sy);
+    gl.bindVertexArray(this.lineVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.lineBuf);
+    if (S.n) {
+      gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_COLOR);
+      gl.uniform1f(p.u.uShade, 1);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, S.data, 0, S.n * 8);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, S.n);
+      gl.blendFunc(gl.ONE, gl.ONE);
+    }
     if (L.n) {
-      p = P.line;
-      gl.useProgram(p.p);
-      gl.uniform2f(p.u.uCamPos, cam.x, cam.y);
-      gl.uniform2f(p.u.uCamScale, sx, sy);
-      gl.bindVertexArray(this.lineVao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.lineBuf);
+      gl.uniform1f(p.u.uShade, 0);
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, L.data, 0, L.n * 8);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, L.n);
-      gl.bindVertexArray(this.vao);
     }
+    gl.bindVertexArray(this.vao);
     gl.disable(gl.BLEND);
 
     // --- bloom: blur down the chain, then add each level back up ---
     p = P.down;
     gl.useProgram(p.p);
     let src = this.scene;
+    gl.uniform2f(p.u.uKnee, 0.55, 1.25);
     for (const dst of this.bloom) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
       gl.viewport(0, 0, dst.w, dst.h);
       bindTex(gl, 0, src.tex, p.u.uTex);
       gl.uniform2f(p.u.uTexel, 1 / src.w, 1 / src.h);
       tri();
+      gl.uniform2f(p.u.uKnee, -1, -1);
       src = dst;
     }
     p = P.up;
@@ -325,7 +351,7 @@ export class Renderer {
     bindTex(gl, 0, this.scene.tex, p.u.uScene);
     bindTex(gl, 1, this.bloom[0].tex, p.u.uBloom);
     gl.uniform1f(p.u.uTime, time);
-    gl.uniform1f(p.u.uBloom_k, 0.2);
+    gl.uniform1f(p.u.uBloom_k, 0.3);
     gl.uniform1f(p.u.uAberration, 0.035);
     gl.uniform1f(p.u.uFlash, this.flash);
     tri();

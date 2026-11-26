@@ -26,8 +26,13 @@ const UNLOCK = [
   ['skimmer', 4, 2], ['lancer', 5, 1.6], ['pulsar', 6, 0.8], ['maelstrom', 7, 0.5],
 ];
 
+// Colour roles. Cyan-white is the player's: the ship, its shots, and whatever
+// it wants to touch. Enemies take every other hue. Ink is the same hues held
+// darker, so value separates the layers and hue names what you are looking at.
 const SHIP_COL = [0.55, 0.95, 1.0];
-const SHOT_COL = [1.0, 0.86, 0.5];
+const SHOT_COL = [0.8, 0.97, 1.0];
+const SHOT_INK = [0.08, 0.7, 0.9];
+const GOOD_COL = [0.75, 1.25, 1.45];
 
 export class Game {
   constructor(deps) {
@@ -262,7 +267,7 @@ export class Game {
       const b = B[i];
       b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
       fluid.addVel(b.x, b.y, 13, b.vx * 0.85 * dt, b.vy * 0.85 * dt);
-      fluid.addDye(b.x, b.y, 6, SHOT_COL[0] * 0.7 * dt, SHOT_COL[1] * 0.7 * dt, SHOT_COL[2] * 0.7 * dt);
+      fluid.addDye(b.x, b.y, 6, SHOT_INK[0] * 0.7 * dt, SHOT_INK[1] * 0.7 * dt, SHOT_INK[2] * 0.7 * dt);
       const out = b.x < 0 || b.y < 0 || b.x > ARENA_W || b.y > ARENA_H;
       if (out) {
         this.sparkBurst(clamp(b.x, 2, ARENA_W - 2), clamp(b.y, 2, ARENA_H - 2), 3, 60, 220, SHOT_COL, 0.25);
@@ -721,7 +726,9 @@ export class Game {
   }
 
   // ---- draw ---------------------------------------------------------------
-  draw(L) {
+  // L: glowing geometry. S: shade pools drawn underneath it, which clear a
+  // dark margin in the ink around anything the player has to read.
+  draw(L, S) {
     const t = this.t, p = this.player;
 
     for (const r of this.rings) {
@@ -733,24 +740,32 @@ export class Game {
     for (const d of this.drops) {
       if (d.life < 1.6 && Math.sin(d.life * 28) < 0) continue;
       const c = Math.cos(d.rot) * 6, s = Math.sin(d.rot) * 6;
-      L.seg(d.x - c, d.y - s, d.x - s * 0.55, d.y + c * 0.55, 2.6, 0.7, 1.3, 0.55);
-      L.seg(d.x - s * 0.55, d.y + c * 0.55, d.x + c, d.y + s, 2.6, 0.7, 1.3, 0.55);
-      L.seg(d.x + c, d.y + s, d.x + s * 0.55, d.y - c * 0.55, 2.6, 0.7, 1.3, 0.55);
-      L.seg(d.x + s * 0.55, d.y - c * 0.55, d.x - c, d.y - s, 2.6, 0.7, 1.3, 0.55);
+      const r = GOOD_COL[0], g = GOOD_COL[1], b = GOOD_COL[2];
+      S.glow(d.x, d.y, 17, 0.75, 0.75, 0.75);
+      L.seg(d.x - c, d.y - s, d.x - s * 0.55, d.y + c * 0.55, 2.6, r, g, b);
+      L.seg(d.x - s * 0.55, d.y + c * 0.55, d.x + c, d.y + s, 2.6, r, g, b);
+      L.seg(d.x + c, d.y + s, d.x + s * 0.55, d.y - c * 0.55, 2.6, r, g, b);
+      L.seg(d.x + s * 0.55, d.y - c * 0.55, d.x - c, d.y - s, 2.6, r, g, b);
     }
 
-    for (const u of this.powerups) this.drawPower(L, u, t);
-    for (const e of this.enemies) if (!e.dead) drawEnemy(L, e, t);
+    for (const u of this.powerups) this.drawPower(L, S, u, t);
+    for (const e of this.enemies) {
+      if (e.dead) continue;
+      const k = (e.spawnT > 0 ? 1 - e.spawnT / e.d.spawn : 1) * 0.94;
+      S.glow(e.x, e.y, e.d.r * 3.1, k, k, k);
+      drawEnemy(L, e, t);
+    }
 
     for (const b of this.bullets) {
-      const len = b.pierce > 0 ? 26 : 16;
-      if (b.pierce > 0) L.seg(b.x, b.y, b.x - b.dx * len, b.y - b.dy * len, 6, 0.5, 1.5, 1.8);
-      else L.seg(b.x, b.y, b.x - b.dx * len, b.y - b.dy * len, 5, SHOT_COL[0] * 1.6, SHOT_COL[1] * 1.6, SHOT_COL[2] * 1.6);
+      const len = b.pierce > 0 ? 30 : 16, k = b.pierce > 0 ? 2.1 : 1.6;
+      S.seg(b.x, b.y, b.x - b.dx * len, b.y - b.dy * len, 13, 0.6, 0.6, 0.6);
+      L.seg(b.x, b.y, b.x - b.dx * len, b.y - b.dy * len, b.pierce > 0 ? 6.5 : 5, SHOT_COL[0] * k, SHOT_COL[1] * k, SHOT_COL[2] * k);
     }
 
     if (!p.dead && !this.over) {
       const blink = p.invuln > 0 && p.dashT <= 0 && Math.sin(t * 34) < -0.2;
       const k = blink ? 0.3 : 1.5;
+      S.glow(p.x, p.y, 52, 0.9, 0.9, 0.9);
       drawMesh(L, MESH.ship, p.x, p.y, 17, p.roll, 0, p.aim, SHIP_COL[0] * k, SHIP_COL[1] * k, SHIP_COL[2] * k, 4.6);
       L.glow(p.x, p.y, 34, 0.12 * k, 0.3 * k, 0.4 * k);
       const sp = Math.hypot(p.vx, p.vy);
@@ -767,12 +782,12 @@ export class Game {
     }
 
     // sparks
-    const S = this.sparks;
+    const Q = this.sparks;
     for (let i = 0; i < this.nSparks; i++) {
-      const o = i * PS, k = S[o + 4] / S[o + 5];
-      const vx = S[o + 2], vy = S[o + 3], sp = Math.hypot(vx, vy) + 1e-3;
+      const o = i * PS, k = Q[o + 4] / Q[o + 5];
+      const vx = Q[o + 2], vy = Q[o + 3], sp = Math.hypot(vx, vy) + 1e-3;
       const len = Math.min(22, Math.max(2, sp * 0.035));
-      L.seg(S[o], S[o + 1], S[o] - vx / sp * len, S[o + 1] - vy / sp * len, S[o + 9], S[o + 6] * k * 1.4, S[o + 7] * k * 1.4, S[o + 8] * k * 1.4);
+      L.seg(Q[o], Q[o + 1], Q[o] - vx / sp * len, Q[o + 1] - vy / sp * len, Q[o + 9], Q[o + 6] * k * 1.4, Q[o + 7] * k * 1.4, Q[o + 8] * k * 1.4);
     }
 
     for (const q of this.popups) {
@@ -782,17 +797,21 @@ export class Game {
 
     if (this.reticle.show && !p.dead && !this.over) {
       const x = this.reticle.x, y = this.reticle.y;
+      S.glow(x, y, 20, 0.7, 0.7, 0.7);
       L.ring(x, y, 9, 4, 2.2, 0.9, 1.3, 1.4, t * 1.2);
       L.glow(x, y, 4, 1.2, 1.5, 1.6);
     }
   }
 
-  drawPower(L, u, t) {
+  drawPower(L, S, u, t) {
     if (u.life < 2.5 && Math.sin(u.life * 22) < 0) return;
-    const c = POWERS[u.kind].c, x = u.x, y = u.y, k = 1.4;
-    const r = c[0] * k, g = c[1] * k, b = c[2] * k;
+    const x = u.x, y = u.y;
+    // always the player's cyan-white, whatever is inside: it is a thing to grab
+    const r = GOOD_COL[0], g = GOOD_COL[1], b = GOOD_COL[2];
+    S.glow(x, y, 50, 0.9, 0.9, 0.9);
     L.ring(x, y, 20 + Math.sin(t * 5) * 1.5, 16, 3.4, r, g, b, u.rot);
-    L.glow(x, y, 46, c[0] * 0.3, c[1] * 0.3, c[2] * 0.3);
+    L.ring(x, y, 26 + Math.sin(t * 5) * 1.5, 16, 1.8, r * 0.5, g * 0.5, b * 0.5, -u.rot);
+    L.glow(x, y, 46, 0.12, 0.3, 0.38);
     if (u.kind === 'spread') {
       for (let i = -1; i <= 1; i++) { const a = Math.PI / 2 + i * 0.5; L.seg(x, y - 9, x + Math.cos(a) * 18, y - 9 + Math.sin(a) * 18, 2.8, r, g, b); }
     } else if (u.kind === 'rapid') {

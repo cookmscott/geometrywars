@@ -8,8 +8,7 @@ const bot = (window.bot = { on: true, frames: 0, t0: performance.now(), err: nul
 window.addEventListener('error', (e) => { bot.err = `${e.message} @${e.filename}:${e.lineno}`; });
 window.addEventListener('unhandledrejection', (e) => { bot.err = 'rejection: ' + e.reason; });
 
-(function loop() {
-  requestAnimationFrame(loop);
+bot.think = function think() {
   bot.frames++;
   if (!bot.on || cw.state !== 'playing') return;
   const g = cw.game, p = g.player, inp = cw.input;
@@ -40,6 +39,12 @@ window.addEventListener('unhandledrejection', (e) => { bot.err = 'rejection: ' +
   }
   if (bd < 60 && p.dashCd <= 0) inp.pressed.add('Space');
   if (g.enemies.length > 45 && bd < 120 && !g.shock) inp.pressed.add('KeyE');
+};
+
+// Drives itself from rAF unless bot.manual is set (then cw.step() calls think).
+(function loop() {
+  requestAnimationFrame(loop);
+  if (!bot.manual) bot.think();
 })();
 
 export default bot;
