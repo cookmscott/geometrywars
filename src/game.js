@@ -182,8 +182,10 @@ export class Game {
       this.reticle.show = false;
       if (inp.padFiring) { p.aim = Math.atan2(inp.padAim.y, inp.padAim.x); firing = true; }
     } else {
-      const wx = this.cam.x + (inp.mouse.x / window.innerWidth - 0.5) * view.w;
-      const wy = this.cam.y + (0.5 - inp.mouse.y / window.innerHeight) * view.h;
+      // a window can briefly report zero size; never let that reach the camera
+      const sw = Math.max(1, window.innerWidth), sh = Math.max(1, window.innerHeight);
+      const wx = this.cam.x + (clamp(inp.mouse.x / sw, 0, 1) - 0.5) * view.w;
+      const wy = this.cam.y + (0.5 - clamp(inp.mouse.y / sh, 0, 1)) * view.h;
       this.reticle.x = wx; this.reticle.y = wy; this.reticle.show = true;
       const dx = wx - p.x, dy = wy - p.y;
       if (dx * dx + dy * dy > 36) p.aim = Math.atan2(dy, dx);
