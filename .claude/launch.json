@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "chromawake",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["tools/preview.mjs", "8377"],
+      "port": 8377
+    }
+  ]
+}

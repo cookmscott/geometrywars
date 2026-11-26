@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>CHROMAWAKE</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div id="hud" class="hidden">
+  <div class="hud-tl">
+    <div class="label">Score</div>
+    <div id="score">0</div>
+    <div class="small">Best <span id="best">0</span></div>
+  </div>
+  <div class="hud-tc">
+    <div id="mult">×1</div>
+    <div id="wave" class="small">WAVE 1</div>
+    <div id="toast"></div>
+  </div>
+  <div class="hud-tr">
+    <div class="row"><span class="label">Ships</span><span id="lives" class="pips"></span></div>
+    <div class="row"><span class="label">Nova</span><span id="bombs" class="pips"></span></div>
+    <div class="row"><span class="label">Dash</span><span class="bar"><i id="dash"></i></span></div>
+  </div>
+  <div class="hud-bc" id="powers"></div>
+</div>
+
+<div id="banner"></div>
+<div id="menu" class="hidden"></div>
+<div id="fatal" class="hidden"></div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
