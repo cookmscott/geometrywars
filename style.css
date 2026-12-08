@@ -86,7 +86,47 @@ body.playing #gl { cursor: none; }
 .bar i { display: block; height: 100%; width: 100%; background: var(--dim); }
 .bar i.ready { background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
 
-.hud-bc { position: absolute; bottom: 3.4vh; left: 50%; transform: translateX(-50%); display: flex; gap: 1.6em; white-space: nowrap; }
+.hud-bc { position: absolute; bottom: 3.4vh; left: 50%; transform: translateX(-50%); width: max-content; max-width: 92vw; text-align: center; }
+#powers { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3em 1.6em; white-space: nowrap; }
+
+#wave.clock { font-size: clamp(16px, 2vw, 26px); color: var(--fg); letter-spacing: 0.12em; }
+#wave.clock.low { color: #ff5a6e; text-shadow: 0 0 14px rgba(255, 60, 90, 0.9); animation: pop 1s ease-out infinite; }
+.inf { font-size: 20px; line-height: 14px; color: var(--cyan); font-weight: 600; }
+
+/* guardian health */
+#boss { margin: 1.4vh auto 0; width: min(46vw, 520px); }
+#boss-name { font-size: clamp(11px, 1.2vw, 15px); color: #ffd9e6; text-shadow: 0 0 14px rgba(255, 90, 150, 0.9); letter-spacing: 0.4em; padding-left: 0.4em; }
+.boss-track { margin-top: 0.7vh; height: 6px; background: rgba(255, 255, 255, 0.14); }
+.boss-track i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, var(--magenta), #ffd9e6); box-shadow: 0 0 12px rgba(255, 60, 150, 0.8); transition: width 0.12s linear; }
+
+#hint {
+  margin-bottom: 1.4vh;
+  font-size: clamp(10px, 1.1vw, 14px);
+  color: var(--fg);
+  letter-spacing: 0.18em;
+  text-transform: none;
+  opacity: 0;
+}
+#hint.run { animation: hint 7s ease-out; }
+@keyframes hint { 0% { opacity: 0; } 6% { opacity: 0.9; } 85% { opacity: 0.9; } 100% { opacity: 0; } }
+
+#medal {
+  position: absolute;
+  left: 2.6vw; top: 17vh;
+  display: grid; gap: 0.4em;
+  padding: 0.8em 1.2em;
+  border-left: 2px solid var(--yellow);
+  background: linear-gradient(90deg, rgba(255, 204, 31, 0.14), rgba(255, 204, 31, 0));
+  opacity: 0;
+}
+#medal b { font-size: clamp(12px, 1.4vw, 17px); color: var(--yellow); text-shadow: 0 0 14px rgba(255, 204, 31, 0.8); }
+#medal.run { animation: medal 4s ease-out; }
+@keyframes medal {
+  0% { opacity: 0; transform: translateX(-16px); }
+  8% { opacity: 1; transform: none; }
+  82% { opacity: 1; }
+  100% { opacity: 0; }
+}
 .power { font-size: clamp(11px, 1.2vw, 15px); color: var(--c); text-shadow: 0 0 12px var(--c); }
 .power b { color: var(--fg); margin-left: 0.3em; }
 
@@ -123,7 +163,8 @@ body.playing #gl { cursor: none; }
 #menu.dim { background: radial-gradient(ellipse at center, rgba(2, 4, 10, 0.72), rgba(2, 4, 10, 0.9)); }
 #menu.soft { background: radial-gradient(ellipse 46% 42% at 50% 58%, rgba(2, 4, 10, 0.78), rgba(2, 4, 10, 0)); }
 
-.panel { width: min(560px, 90vw); text-align: center; }
+.panel { width: min(560px, 90vw); max-height: 100vh; padding: 2vh 0; overflow-y: auto; scrollbar-width: none; text-align: center; }
+.panel.wide { width: min(760px, 94vw); }
 .panel.title { width: auto; max-width: 96vw; }
 
 .logo {
@@ -190,7 +231,25 @@ h2 {
   transition: color 0.08s, border-color 0.08s, background 0.08s;
 }
 .item .val { display: inline-flex; align-items: center; gap: 0.7em; margin-left: auto; }
-.item .lbl:not(:only-child) { margin-right: auto; }
+.item.has-val .lbl { margin-right: auto; }
+.item.card { flex-wrap: wrap; justify-content: space-between; gap: 0.4em 1.5em; text-align: left; padding: 0.9em 1.2em; }
+.item .tag { font-size: 0.72em; color: var(--dim); font-variant-numeric: tabular-nums; }
+.item.sel .tag { color: var(--yellow); text-shadow: 0 0 12px rgba(255, 204, 31, 0.7); }
+.item .desc { flex-basis: 100%; font-size: clamp(10px, 1.05vw, 13px); font-weight: 400; letter-spacing: 0.1em; text-transform: none; color: var(--dim); text-shadow: none; }
+
+/* records and medals */
+.table { margin: 0 auto 2.4vh; width: min(420px, 86vw); font-variant-numeric: tabular-nums; }
+.trow { display: grid; grid-template-columns: 2.2em 1fr auto auto; gap: 1.2em; align-items: baseline; padding: 0.5em 0.2em; border-bottom: 1px solid rgba(255, 255, 255, 0.1); font-size: clamp(11px, 1.15vw, 14px); color: var(--dim); text-align: left; }
+.trow b { color: var(--fg); font-weight: 600; letter-spacing: 0.08em; }
+.trow.first b { color: var(--yellow); text-shadow: 0 0 14px rgba(255, 204, 31, 0.8); }
+.trow.empty { display: block; text-align: center; opacity: 0.6; }
+.medals { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6em; margin: 0 auto 2.4vh; text-align: left; }
+.medal-card { padding: 0.7em 0.9em; border: 1px solid rgba(255, 255, 255, 0.1); opacity: 0.45; }
+.medal-card b { display: block; font-size: clamp(11px, 1.15vw, 14px); letter-spacing: 0.16em; }
+.medal-card span { display: block; margin-top: 0.35em; font-size: clamp(9px, 0.95vw, 12px); letter-spacing: 0.06em; text-transform: none; color: var(--dim); }
+.medal-card.got { opacity: 1; border-color: rgba(255, 204, 31, 0.55); background: rgba(255, 204, 31, 0.07); }
+.medal-card.got b { color: var(--yellow); text-shadow: 0 0 12px rgba(255, 204, 31, 0.7); }
+.earned { margin: 0 auto 2.4vh; font-size: clamp(11px, 1.15vw, 14px); color: var(--yellow); text-shadow: 0 0 14px rgba(255, 204, 31, 0.8); line-height: 1.8; }
 .item .v { min-width: 4.5em; text-align: center; color: var(--fg); }
 .item .arrow { padding: 0 0.3em; opacity: 0.6; }
 .item .arrow:hover { opacity: 1; color: var(--cyan); }

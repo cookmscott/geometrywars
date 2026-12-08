@@ -1,7 +1,8 @@
 // Dev-only autopilot for playtesting. Load the game with ?dev=1, then in the
 // console:  await import('/tools/bot.js')
 // It steers away from nearby enemies, aims at the nearest one, picks up
-// droplets, dashes out of trouble and fires a nova when swamped.
+// droplets, dashes out of trouble and fires a nova when swamped. With no guns
+// (Slipstream) it flies laps instead, so chasers cross its wake.
 const cw = window.cw;
 const bot = (window.bot = { on: true, frames: 0, t0: performance.now(), err: null, deaths: 0 });
 
@@ -25,6 +26,16 @@ bot.think = function think() {
   }
   if (drop && bd > 150) { ax += (drop.x - p.x) / dd * 120; ay += (drop.y - p.y) / dd * 120; }
   ax += (800 - p.x) * 0.15; ay += (500 - p.y) * 0.15;
+  if (!g.mode.guns) {
+    // Slipstream: kiting never kills anything. Fly laps round the middle so
+    // whatever is chasing has to cut across the wake.
+    const cx = p.x - 800, cy = p.y - 500, r = Math.hypot(cx, cy) || 1;
+    ax = -cy / r * 200 + cx / r * (260 - r) * 1.5; ay = cx / r * 200 + cy / r * (260 - r) * 1.5;
+    for (const e of g.enemies) {
+      const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy) || 1;
+      if (d < 110) { ax -= dx / d * (110 - d) * 6; ay -= dy / d * (110 - d) * 6; }
+    }
+  }
   inp.keys.clear();
   if (ax > 20) inp.keys.add('KeyD');
   if (ax < -20) inp.keys.add('KeyA');

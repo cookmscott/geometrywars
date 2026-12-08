@@ -25,7 +25,7 @@ export class Menu {
     this.sel = sel;
     this.root.innerHTML = '';
     this.root.className = def.dim ? 'dim' : def.soft ? 'soft' : '';
-    const panel = el('div', 'panel' + (def.logo ? ' title' : ''));
+    const panel = el('div', 'panel' + (def.logo ? ' title' : '') + (def.wide ? ' wide' : ''));
     if (def.logo) {
       panel.append(el('div', 'logo', def.logo));
       if (def.sub) panel.append(el('div', 'tagline', def.sub));
@@ -51,10 +51,14 @@ export class Menu {
       }
       panel.append(c);
     }
+    // anything a screen wants to lay out for itself
+    if (def.body) panel.append(def.body);
     const list = el('ul', 'items');
     this.rows = def.items.map((it, i) => {
-      const li = el('li', 'item');
+      const li = el('li', 'item' + (it.change ? ' has-val' : '') + (it.desc ? ' card' : ''));
       li.append(el('span', 'lbl', it.label));
+      if (it.tag) li.append(el('span', 'tag', it.tag));
+      if (it.desc) li.append(el('span', 'desc', it.desc));
       let val = null;
       if (it.change) {
         const box = el('span', 'val');
@@ -65,7 +69,8 @@ export class Menu {
         box.append(l, val, r);
         li.append(box);
       }
-      li.addEventListener('mouseenter', () => this._select(i, false));
+      // only a moving mouse takes the highlight: a menu opening under a parked cursor must not
+      li.addEventListener('mousemove', () => this._select(i, false));
       li.addEventListener('click', () => { this._select(i, false); if (it.change) this._change(i, 1); else this._act(i); });
       list.append(li);
       return { li, val };
@@ -98,6 +103,8 @@ export class Menu {
   _change(i, dir) {
     const it = this.def.items[i];
     it.change(dir);
+    // a change may have swapped in a whole new screen; then there is nothing here to refresh
+    if (!this.def || this.def.items[i] !== it) { this.audio.ui('move'); return; }
     if (this.rows[i] && this.rows[i].val) this.rows[i].val.textContent = it.value();
     this.audio.ui('move');
   }

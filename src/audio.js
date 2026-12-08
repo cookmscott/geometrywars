@@ -13,6 +13,12 @@ const CHORDS = [
   { root: 36, tones: [60, 64, 67] },   // C
 ];
 const PROG = [0, 0, 1, 1, 2, 2, 3, 3];
+// while a guardian is up the harmony tightens to a two-chord grind: Dm - Eb
+const BOSS_CHORDS = [
+  { root: 38, tones: [62, 65, 69] },   // Dm
+  { root: 39, tones: [58, 63, 67] },   // Eb
+];
+const BOSS_PROG = [0, 0, 1, 0, 0, 0, 1, 1];
 const BASS = [1, 0, 0, 1, 0, 0, 2, 0, 1, 0, 0, 1, 0, 0, 2, 0];
 const ARP = [
   [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0],
@@ -28,6 +34,7 @@ export class AudioEngine {
     this.music = 0.6;
     this.sfx = 0.8;
     this.intensity = 0;
+    this.boss = false;
     this.step = 0;
     this.next = 0;
     this.last = {};
@@ -146,6 +153,18 @@ export class AudioEngine {
     this._tone('sine', 175 - size * 70, 36, 0.18 + size * 0.34, 0.28 + size * 0.3);
   }
 
+  missile() {
+    if (!this._ok('missile', 0.08)) return;
+    this._noise(0.22, 0.09, 900, 5200, 'bandpass', 2);
+    this._tone('sawtooth', 190, 420, 0.16, 0.035);
+  }
+
+  zap() {
+    if (!this._ok('zap', 0.05)) return;
+    this._tone('sawtooth', 1900 + Math.random() * 500, 320, 0.07, 0.035);
+    this._noise(0.05, 0.05, 7000, 2500, 'highpass');
+  }
+
   pickup(streak) {
     if (!this._ok('pickup', 0.025)) return;
     const s = Math.min(streak, 14);
@@ -201,6 +220,31 @@ export class AudioEngine {
     [62, 69, 74].forEach((n, i) => this._tone('triangle', midi(n), midi(n), 0.9, 0.07, t + i * 0.05, this.sfxBus, 0.05));
   }
 
+  // a guardian is coming: three falling two-tone blasts
+  alarm() {
+    if (!this._ok('alarm', 1)) return;
+    const t = this.ctx.currentTime;
+    for (let i = 0; i < 3; i++) {
+      this._tone('sawtooth', 466, 440, 0.2, 0.09, t + i * 0.42, this.sfxBus, 0.02);
+      this._tone('sawtooth', 311, 294, 0.2, 0.09, t + i * 0.42 + 0.2, this.sfxBus, 0.02);
+    }
+    this._tone('sine', 62, 40, 1.4, 0.3, t);
+  }
+
+  bossDown() {
+    if (!this._ok('bossDown', 1)) return;
+    const t = this.ctx.currentTime;
+    this._tone('sine', 130, 24, 1.8, 0.8);
+    this._noise(1.8, 0.55, 6000, 60, 'lowpass');
+    [62, 66, 69, 74, 78, 81].forEach((n, i) => this._tone('triangle', midi(n), midi(n), 1.4, 0.07, t + 0.25 + i * 0.07, this.sfxBus, 0.03));
+  }
+
+  medal() {
+    if (!this._ok('medal', 0.3)) return;
+    const t = this.ctx.currentTime;
+    [81, 86, 93].forEach((n, i) => this._tone('sine', midi(n), midi(n), 0.5, 0.07, t + i * 0.09, this.sfxBus, 0.01));
+  }
+
   ui(kind) {
     if (!this._ok('ui', 0.02)) return;
     if (kind === 'move') this._tone('square', 620, 620, 0.035, 0.03);
@@ -221,7 +265,8 @@ export class AudioEngine {
 
   _step(s, t) {
     const I = this.intensity, bus = this.musicBus;
-    const st = s & 15, ch = CHORDS[PROG[(s >> 4) % 8]];
+    const bar = (s >> 4) % 8;
+    const st = s & 15, ch = this.boss ? BOSS_CHORDS[BOSS_PROG[bar]] : CHORDS[PROG[bar]];
 
     if (st === 0) {
       // pad: two detuned saws per chord tone through a low filter

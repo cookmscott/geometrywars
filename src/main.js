@@ -9,17 +9,25 @@ import { Input } from './input.js';
 import { AudioEngine } from './audio.js';
 import { Hud } from './hud.js';
 import { Menu } from './ui.js';
+import { MODES, MODE_ORDER, MEDALS, loadStore, saveStore, bestOf, fileRun, newMedals } from './meta.js';
 
 const DEV = new URLSearchParams(location.search).has('dev');
-const KEY = 'chromawake.v1';
 const fmt = (n) => n.toLocaleString('en-US');
+const SHAKE = ['OFF', 'LOW', 'FULL'];
 
-function loadStore() {
-  try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; }
+const store = loadStore();
+const save = () => saveStore(store);
+
+function div(cls, text) {
+  const e = document.createElement('div');
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
 }
-const store = Object.assign({ best: 0, scores: [], music: 7, sfx: 8, quality: 'high', autoFire: true }, loadStore());
-function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* private mode: play on without saving */ }
+
+function clock(sec) {
+  const s = Math.floor(sec);
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 }
 
 function fatal(msg) {
@@ -49,7 +57,8 @@ function start() {
   const audio = new AudioEngine();
   const hud = new Hud();
   const menu = new Menu(document.getElementById('menu'), audio);
-  const game = new Game({ fluid, audio, input, hud, best: store.best });
+  const opts = { shake: store.shake / 2 };
+  const game = new Game({ fluid, audio, input, hud, opts, best: bestOf(store, store.mode) });
 
   input.autoFire = store.autoFire;
   input.onGesture = () => audio.unlock();
@@ -107,12 +116,92 @@ function start() {
       logo: 'CHROMAWAKE',
       sub: 'Stir the ink. Ride the wake. Break the geometry.',
       items: [
-        { label: 'PLAY', action: startGame },
-        { label: 'SETTINGS', action: () => settingsScreen(() => titleScreen(1)) },
-        { label: 'HOW TO PLAY', action: () => helpScreen(() => titleScreen(2)) },
+        { label: 'PLAY', action: () => modeScreen() },
+        { label: 'RECORDS', action: () => recordsScreen(store.mode) },
+        { label: 'MEDALS', action: () => medalsScreen() },
+        { label: 'SETTINGS', action: () => settingsScreen(() => titleScreen(3)) },
+        { label: 'HOW TO PLAY', action: () => helpScreen(() => titleScreen(4)) },
       ],
-      foot: (store.best ? 'BEST  ' + fmt(store.best) + '\n' : '') + hint(),
+      foot: hint(),
     }, sel);
+  }
+
+  function modeScreen(sel = MODE_ORDER.indexOf(store.mode)) {
+    reopen = modeScreen;
+    const back = () => titleScreen(0);
+    menu.show({
+      title: 'CHOOSE A MODE', dim: true, back,
+      items: [
+        ...MODE_ORDER.map((id) => {
+          const best = bestOf(store, id);
+          return { label: MODES[id].name, desc: MODES[id].blurb, tag: best ? 'BEST ' + fmt(best) : '', action: () => startGame(id) };
+        }),
+        { label: 'BACK', action: back },
+      ],
+      foot: hint(),
+    }, Math.max(0, sel));
+  }
+
+  function recordsScreen(id, sel = 0) {
+    reopen = (i) => recordsScreen(id, i);
+    const back = () => titleScreen(1);
+    const body = div('');
+    const table = div('table');
+    const rows = store.records[id] || [];
+    if (!rows.length) table.append(div('trow empty', 'No runs yet'));
+    rows.forEach((r, i) => {
+      const row = div('trow' + (i === 0 ? ' first' : ''));
+      const score = document.createElement('b');
+      score.textContent = fmt(r.score);
+      row.append(div('', String(i + 1)), score, div('', r.wave ? 'WAVE ' + r.wave : ''), div('', r.mult ? '×' + r.mult : ''));
+      table.append(row);
+    });
+    const life = store.life, stats = div('stats');
+    for (const [k, v] of [
+      ['RUNS', fmt(life.runs)], ['DESTROYED', fmt(life.kills)], ['GUARDIANS BROKEN', fmt(life.guardians)],
+      ['TOP MULTIPLIER', '×' + fmt(life.mult)], ['TIME IN THE INK', clock(life.time)],
+    ]) {
+      const row = div('stat'), b = document.createElement('b'), l = document.createElement('span');
+      l.textContent = k; b.textContent = v;
+      row.append(l, b);
+      stats.append(row);
+    }
+    body.append(table, stats);
+    menu.show({
+      title: 'RECORDS', dim: true, back, body,
+      items: [
+        {
+          label: 'MODE', value: () => MODES[id].name,
+          change: (d) => {
+            const n = MODE_ORDER.length;
+            recordsScreen(MODE_ORDER[(MODE_ORDER.indexOf(id) + d + n) % n], 0);
+          },
+        },
+        { label: 'BACK', action: back },
+      ],
+      foot: hint(),
+    }, sel);
+  }
+
+  function medalsScreen() {
+    reopen = medalsScreen;
+    const back = () => titleScreen(2);
+    const grid = div('medals');
+    let got = 0;
+    for (const m of MEDALS) {
+      const has = !!store.medals[m.id];
+      if (has) got++;
+      const card = div('medal-card' + (has ? ' got' : ''));
+      const b = document.createElement('b'), d = document.createElement('span');
+      b.textContent = m.name; d.textContent = m.desc;
+      card.append(b, d);
+      grid.append(card);
+    }
+    menu.show({
+      title: 'MEDALS', dim: true, wide: true, back, body: grid,
+      sub: got + ' of ' + MEDALS.length + ' earned',
+      items: [{ label: 'BACK', action: back }],
+    });
   }
 
   function settingsScreen(back, sel = 0) {
@@ -139,6 +228,14 @@ function start() {
           label: 'AUTO-FIRE', value: () => (store.autoFire ? 'ON' : 'OFF'),
           change: () => { store.autoFire = !store.autoFire; input.autoFire = store.autoFire; save(); },
         },
+        {
+          label: 'SCREEN SHAKE', value: () => SHAKE[store.shake],
+          change: (d) => { store.shake = (store.shake + d + 3) % 3; opts.shake = store.shake / 2; save(); },
+        },
+        {
+          label: 'FLASHES', value: () => (store.flash ? 'FULL' : 'REDUCED'),
+          change: () => { store.flash = !store.flash; save(); },
+        },
         { label: 'BACK', action: back },
       ],
       foot: hint(),
@@ -150,7 +247,7 @@ function start() {
     const pad = input.device === 'pad';
     menu.show({
       title: 'HOW TO PLAY', dim: true, back,
-      sub: 'Everything here floats in the same fluid. Your shots, your dash and every blast push it around, and the currents carry enemies and droplets with them.',
+      sub: 'Everything here floats in the same fluid. Your shots, your dash and every blast push it around, and the currents carry enemies, spores and droplets with them.',
       lines: pad ? [
         ['MOVE', 'Left stick'],
         ['AIM + FIRE', 'Right stick'],
@@ -166,7 +263,7 @@ function start() {
         ['PAUSE', 'Esc or P'],
       ],
       items: [{ label: 'BACK', action: back }],
-      foot: 'Anything cyan-white is yours to grab: droplets raise your multiplier. Dash is brief invulnerability. A nova clears the screen around you.',
+      foot: 'Anything cyan-white is yours to grab: droplets raise your multiplier, and dying halves it. Dash is brief invulnerability, and carries you through a guardian\'s tether. A nova clears the screen around you and wounds a guardian.',
     });
   }
 
@@ -176,7 +273,7 @@ function start() {
       title: 'PAUSED', dim: true, back: resume,
       items: [
         { label: 'RESUME', action: resume },
-        { label: 'RESTART', action: startGame },
+        { label: 'RESTART', action: () => startGame() },
         { label: 'SETTINGS', action: () => settingsScreen(() => pauseScreen(2)) },
         { label: 'HOW TO PLAY', action: () => helpScreen(() => pauseScreen(3)) },
         { label: 'QUIT TO TITLE', action: () => titleScreen(0) },
@@ -185,15 +282,38 @@ function start() {
     }, sel);
   }
 
-  function startGame() {
-    game.reset();
-    game.best = store.best;
+  let runMedals = [];
+
+  function startGame(id) {
+    if (id && MODES[id]) { store.mode = id; save(); }
+    const mode = MODES[store.mode];
+    game.reset(mode);
+    game.best = bestOf(store, mode.id);
+    runMedals = [];
     hud.cache = {};
     menu.hide();
     setState('playing');
-    hud.banner('WAVE 1');
+    hud.banner(mode.id === 'surge' ? 'WAVE 1' : mode.name);
+    // the first few runs of a mode open with how it works
+    const seen = store.runs[mode.id] || 0;
+    if (seen < 3) {
+      const pad = input.device === 'pad';
+      const basics = pad ? 'Left stick moves · Right stick aims · Left trigger dashes · Right trigger novas'
+        : 'WASD moves · Mouse aims · Space dashes · E or right-click novas';
+      hud.hint(store.life.runs === 0 ? basics : mode.hint);
+    }
     audio.unlock();
     input.requestLock();
+  }
+
+  // Medals land as they are earned; the run's haul is listed again at the end.
+  function checkMedals() {
+    const got = newMedals(store, game);
+    if (!got.length) return;
+    runMedals.push(...got);
+    save();
+    hud.medal(got.map((m) => m.name).join(' · '));
+    audio.medal();
   }
 
   function pause() {
@@ -211,29 +331,34 @@ function start() {
   }
 
   function gameOver() {
-    const newBest = game.score > store.best;
-    if (newBest) store.best = game.score;
-    if (game.score > 0) store.scores = [...store.scores, game.score].sort((a, b) => b - a).slice(0, 5);
+    checkMedals();
+    const place = fileRun(store, game);
     save();
     input.releaseLock();
     setState('gameover');
-    gameOverScreen(newBest);
+    gameOverScreen(place);
   }
 
-  function gameOverScreen(newBest, sel = 0) {
-    reopen = (i) => gameOverScreen(newBest, i);
+  function gameOverScreen(place, sel = 0) {
+    reopen = (i) => gameOverScreen(place, i);
+    const mode = game.mode, newBest = place === 1;
+    const stats = [
+      ['SCORE', fmt(game.score), newBest],
+      ['BEST', fmt(bestOf(store, mode.id))],
+    ];
+    if (!mode.time) stats.push(['WAVE', String(game.wave)]);
+    stats.push(['DESTROYED', fmt(game.kills)], ['TOP MULTIPLIER', '×' + game.maxMult]);
+    if (mode.bosses) stats.push(['GUARDIANS BROKEN', String(game.run.guardians.length)]);
+    if (mode.time) stats.push(['SHIPS LOST', String(game.run.deaths)]); else stats.push(['TIME', clock(game.time)]);
+    const body = runMedals.length ? div('earned', 'MEDALS EARNED\n' + runMedals.map((m) => m.name).join(' · ')) : null;
+    if (body) body.style.whiteSpace = 'pre-line';
     menu.show({
-      title: 'GAME OVER', dim: true,
-      sub: newBest ? 'New best score' : '',
-      stats: [
-        ['SCORE', fmt(game.score), newBest],
-        ['BEST', fmt(store.best)],
-        ['WAVE', String(game.wave)],
-        ['DESTROYED', fmt(game.kills)],
-        ['TOP MULTIPLIER', '×' + game.maxMult],
-      ],
+      title: game.endReason === 'time' ? 'TIME' : 'GAME OVER', dim: true, body,
+      sub: mode.name + (newBest ? ' · New best score' : place ? ' · Number ' + place + ' on your table' : ''),
+      stats,
       items: [
-        { label: 'PLAY AGAIN', action: startGame },
+        { label: 'PLAY AGAIN', action: () => startGame() },
+        { label: 'CHANGE MODE', action: () => modeScreen() },
         { label: 'TITLE', action: () => titleScreen(0) },
       ],
       back: () => titleScreen(0),
@@ -305,6 +430,8 @@ function start() {
     audio.tick();
     L.clear();
     S.clear();
+    renderer.top.lines.clear();
+    renderer.top.shades.clear();
 
     if (input.device !== device) {
       device = input.device;
@@ -324,25 +451,28 @@ function start() {
       drawAttract(titleT);
       v = wide;
       cx = cam.x + Math.sin(titleT * 0.13) * 30; cy = cam.y + Math.cos(titleT * 0.11) * 20;
-      audio.intensity = 0;
+      audio.intensity = 0; audio.boss = false;
     } else {
       if (state === 'playing') {
         simDt = game.update(rdt, view);
-        audio.intensity = game.wave < 3 ? 1 : game.wave < 6 ? 2 : 3;
+        const heat = game.wave + (game.mode.heat || 0);
+        audio.intensity = game.boss ? 3 : heat < 3 ? 1 : heat < 6 ? 2 : 3;
+        audio.boss = !!game.boss;
+        if ((game.frame & 15) === 0) checkMedals();
         if (game.over) gameOver();
       } else if (state === 'paused') {
         simDt = 0;
         if (input.pauseAlt) resume(); else menu.handle(input);
       } else {
         simDt = game.update(rdt, view);
-        audio.intensity = 0;
+        audio.intensity = 0; audio.boss = false;
         menu.handle(input);
       }
       const target = PALETTE[(game.wave - 1) % PALETTE.length];
       for (let i = 0; i < 3; i++) wall[i] += (target[i] - wall[i]) * Math.min(1, rdt * 2);
-      game.draw(L, S);
+      game.draw(L, S, renderer.top);
       drawArena(L, game.t, wall);
-      renderer.flash = game.flash;
+      renderer.flash = game.flash * (store.flash ? 1 : 0.25);
       cx = game.cam.x + game.shakeX; cy = game.cam.y + game.shakeY;
     }
 
@@ -360,7 +490,7 @@ function start() {
     window.cw = {
       game, fluid, renderer, input, audio, menu, store,
       get state() { return state; },
-      startGame, pause, resume,
+      startGame, pause, resume, checkMedals,
       // run n frames by hand, for when the page is hidden and rAF is throttled
       step(n = 1) {
         for (let i = 0; i < n; i++) { window.bot?.think?.(); tick(last + 1000 / 60); }

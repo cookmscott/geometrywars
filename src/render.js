@@ -203,6 +203,7 @@ export class Renderer {
     this.q = q;
     this.lines = new LineBatch();
     this.shades = new LineBatch(4096);    // soft dark pools under things that must read
+    this.top = { lines: new LineBatch(2048), shades: new LineBatch(64) };
     this.prog = {
       line: compile(gl, LINE_VS, LINE_FS),
       ink: compile(gl, FS_VS, INK_FS),
@@ -299,18 +300,24 @@ export class Renderer {
     gl.uniform2f(p.u.uCamScale, sx, sy);
     gl.bindVertexArray(this.lineVao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.lineBuf);
-    if (S.n) {
-      gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_COLOR);
-      gl.uniform1f(p.u.uShade, 1);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, S.data, 0, S.n * 8);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, S.n);
-      gl.blendFunc(gl.ONE, gl.ONE);
-    }
-    if (L.n) {
-      gl.uniform1f(p.u.uShade, 0);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, L.data, 0, L.n * 8);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, L.n);
-    }
+    const pass = (S, L) => {
+      if (S.n) {
+        gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_COLOR);
+        gl.uniform1f(p.u.uShade, 1);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, S.data, 0, S.n * 8);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, S.n);
+        gl.blendFunc(gl.ONE, gl.ONE);
+      }
+      if (L.n) {
+        gl.uniform1f(p.u.uShade, 0);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, L.data, 0, L.n * 8);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, L.n);
+      }
+    };
+    pass(S, L);
+    // the top layer (the player's ship) clears its own dark margin through
+    // everything drawn before it: sparks, enemy halos, rings
+    pass(this.top.shades, this.top.lines);
     gl.bindVertexArray(this.vao);
     gl.disable(gl.BLEND);
 
